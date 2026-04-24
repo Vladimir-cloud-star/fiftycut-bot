@@ -138,11 +138,37 @@ async def process_music(callback: CallbackQuery, state: FSMContext):
         await state.set_state(OrderForm.choosing_voice)
     await callback.answer()
 
-@dp.message(OrderForm.waiting_music_file, F.audio | F.document | F.text)
-async def process_music_file(message: Message, state: FSMContext):
-    await state.update_data(music_user_text="Музыка получена")
-    await message.answer("✅ Музыка получена!\n\n3️⃣ Нужна ли озвучка?", reply_markup=voice_kb)
-    await state.set_state(OrderForm.choosing_voice)
+# ===== НОВАЯ УЛУЧШЕННАЯ ФУНКЦИЯ ДЛЯ ПРИЕМА ФАЙЛОВ =====
+@dp.message(OrderForm.waiting_files, F.video | F.photo | F.document | F.audio)
+async def process_file(message: Message, state: FSMContext):
+    """Принимает файлы, сохраняет их в список и отправляет админу."""
+    data = await state.get_data()
+    files_list = data.get("files", [])
+
+    # Логика для разных типов файлов
+    if message.video:
+        file_id = message.video.file_id
+        file_name = message.video.file_name or f"video_{len(files_list)+1}.mp4"
+        await bot.send_video(ADMIN_ID, video=file_id, caption=f"🎬 Видео от @{message.from_user.username or message.from_user.id}")
+    elif message.photo:
+        file_id = message.photo[-1].file_id
+        file_name = f"photo_{len(files_list)+1}.jpg"
+        await bot.send_photo(ADMIN_ID, photo=file_id, caption=f"🖼 Фото от @{message.from_user.username or message.from_user.id}")
+    elif message.document:
+        file_id = message.document.file_id
+        file_name = message.document.file_name
+        await bot.send_document(ADMIN_ID, document=file_id, caption=f"📁 Файл от @{message.from_user.username or message.from_user.id}")
+    elif message.audio:
+        file_id = message.audio.file_id
+        file_name = message.audio.file_name
+        await bot.send_audio(ADMIN_ID, audio=file_id, caption=f"🎵 Аудио от @{message.from_user.username or message.from_user.id}")
+
+    # Добавляем имя файла в список, чтобы считать количество
+    files_list.append(file_name)
+    await state.update_data(files=files_list)
+    
+    # Подтверждаем пользователю, что файл получен
+    await message.answer(f"✅ Файл «{file_name}» получен! (Всего файлов: {len(files_list)})\nМожете отправить еще или нажать «Готово».")
 
 @dp.callback_query(OrderForm.choosing_voice, F.data.startswith("voice_"))
 async def process_voice(callback: CallbackQuery, state: FSMContext):
